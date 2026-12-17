@@ -127,6 +127,11 @@ void checkForBluetoothCommands()
     String input = Serial1.readStringUntil('\n'); 
 
     input.trim(); 
+    Serial.println(input);
+
+    // skip anything before the command
+    int start = input.indexOf("SET");
+    if (start > 0) input = input.substring(start);
 
     if (input.startsWith("SETTIME:"))
      {
@@ -138,6 +143,12 @@ void checkForBluetoothCommands()
       int hour   = datetime.substring(11, 13).toInt();
       int minute = datetime.substring(14, 16).toInt();
       int second = datetime.substring(17, 19).toInt();
+
+      // the app sends 12-hour time with AM/PM at the end
+      bool pm = input.endsWith("PM") || input.endsWith("pm") || input.endsWith("μ.μ.");
+      bool am = input.endsWith("AM") || input.endsWith("am") || input.endsWith("π.μ.");
+      if (pm && hour < 12) hour += 12;
+      if (am && hour == 12) hour = 0;
 
       rtc.adjust(DateTime(year, month, day, hour, minute, second));
       Serial.println("RTC updated from Bluetooth!");
@@ -229,11 +240,6 @@ void loop()
     {
       Serial1.write(Serial.read());
     }
-    if (Serial1.available())
-     {
-      Serial.write(Serial1.read());
-     }
-
     if (millis() - lastRead >= READ_INTERVAL) 
     {
       lastRead = millis();

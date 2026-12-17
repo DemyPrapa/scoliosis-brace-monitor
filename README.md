@@ -1,158 +1,105 @@
-# Σχεδιασμός και Κατασκευή Ενσωματωμένου Συστήματος Μέτρησης σε Κηδεμόνα Παρακολούθησης Θεραπείας Ιδιοπαθούς Σκολίωσης
+# Scoliosis Brace Monitor
 
-Αυτό το project αποτελεί ένα ολοκληρωμένο και επεκτάσιμο σύστημα μέτρησης, παρακολούθησης και καταγραφής δύναμης/πίεσης μέσω 3 αισθητήρων FSR. Σχεδιάστηκε ώστε να μπορεί να λειτουργεί αυτόνομα, να διατηρεί αρχείο μετρήσεων, να υποστηρίζει καθημερινούς στόχους χρήσης, και να επικοινωνεί μέσω Bluetooth.
+An embedded system that measures the force applied inside a scoliosis brace, records it, and tracks how long the brace is worn each day. A companion Android app shows live readings and sets the daily goal over Bluetooth.
 
----
+Undergraduate thesis project by Dimitra Prapa.
 
-## Υλικό (Hardware)
+> Research prototype. It is not a medical device and must not be used for diagnosis or treatment decisions.
 
-| Συστατικό                | Περιγραφή                                        |
-|--------------------------|--------------------------------------------------|
-| **Teensy 4.0**           | Κεντρική μονάδα ελέγχου                         |
-| **3 x FSR Αισθητήρες**   | FSR402 ή αντίστοιχοι, για ανίχνευση πίεσης     |
-| **RTC DS3231**           | Διατήρηση πραγματικού χρόνου                    |
-| **SD Card Module**       | Καταγραφή δεδομένων                             |
-| **HC-05 Bluetooth**      | Ασύρματη επικοινωνία (προαιρετικό)             |
-| **Αντιστάσεις**          | Διαίρεση τάσης για FSR                          |
-| **Τροφοδοσία**           | Μέσω LiPo Battery                           |
+## Why
 
----
+Brace treatment depends on the brace being worn for the prescribed hours and applying pressure where it should. This prototype records both, so wear time does not rely on memory.
 
-## 🔧 Λειτουργίες
+## How it works
 
-### Βασικές λειτουργίες
-- Αναλογική ανάγνωση από 3 αισθητήρες πίεσης
-- Υπολογισμός δύναμης (N) και πίεσης (kPa)
-- Καταγραφή κάθε δευτερόλεπτο σε αρχείο στην SD κάρτα
-- Διατήρηση πραγματικής ώρας με RTC DS3231
-- Υποστήριξη καθημερινού στόχου (σε ώρες) πίεσης
-- Αυτόματη ημερήσια αναφορά (αναγνώριση επιτυχίας/αποτυχίας)
-- Ασύρματη παραμετροποίηση (RTC, στόχος) μέσω Bluetooth
-
----
-
-## Υπολογισμοί
-
-### ➤ Από αναλογική τιμή σε τάση:
-```cpp
-voltage = (analogRead(pin) / 4095.0) * 3.3;
+```mermaid
+flowchart LR
+    S[3 FSR sensors] -->|analog| T[Teensy 4.0]
+    C[DS3231 clock] -->|I2C| T
+    T -->|SPI| D[SD card log]
+    T <-->|UART| B[HC-05 Bluetooth]
+    B <--> A[Android app]
 ```
 
-### ➤ Από τάση σε δύναμη (N):
-Η σχέση βασίζεται σε χαρακτηριστική καμπύλη FSR:
-```cpp
-force = pow((voltage / 3.3), 2.5) * 100;
-```
+1. About once per second, the Teensy averages 10 samples from each sensor and converts them to force and pressure.
+2. Wear time counts only while **all three** sensors read more than 3 N.
+3. Readings go to the SD card with a timestamp, and forces go to the app over Bluetooth.
+4. At the daily cutoff (00:00 by default) the system compares wear time with the goal, writes a report and resets the counter.
 
-### ➤ Από δύναμη σε πίεση (kPa):
-```cpp
-pressure = (force / 0.000127) / 1000;
-```
-*0.000127 m² είναι η επιφάνεια του αισθητήρα.*
+If the SD card is removed, the firmware reports an error and retries until logging can resume.
 
----
+## Hardware
 
-## Δομή αρχείου SD (`data4.txt`)
+| Component | Purpose | Connection in the code |
+|---|---|---|
+| Teensy 4.0 | Main controller | 12-bit ADC |
+| 3 × FSR402 or similar | Force sensing | `A0`, `A1`, `A2`, through voltage dividers |
+| DS3231 | Real-time clock | I2C (`Wire`) |
+| SD card module | Data logging | SPI, chip select on pin `10` |
+| HC-05 | Bluetooth | `Serial1`, 9600 baud |
+| LiPo battery | Power | |
 
-Τα δεδομένα αποθηκεύονται ως εξής:
+## Repository structure
+
 ```text
-[HH:MM:SS] Force1(N): 5.20  Pressure1(kPa): 40.94  Raw1: 2300  V1: 1.85
-           Force2(N): 4.74  Pressure2(kPa): 37.32  Raw2: 2100  V2: 1.70
-           Force3(N): 6.02  Pressure3(kPa): 47.40  Raw3: 2600  V3: 2.00
+firmware/scoliosis_brace_monitor/   Teensy firmware
+matlab/                             Scripts that plot sensor data live
+app/                                Description of the Android app
 ```
 
-Κάθε 24 ώρες, αποθηκεύεται **αναφορά**:
-```text
-[2025-08-04 00:00:00] Στόχος: 15h 0m | Πραγματικό: 13h 20m | Αποτέλεσμα: ΣΧΕΔΟΝ
-```
+## Getting started
 
----
+1. Install the Arduino IDE with Teensy support (Teensyduino).
+2. Install the **RTClib** library (Adafruit).
+3. Open `firmware/scoliosis_brace_monitor/scoliosis_brace_monitor.ino`.
+4. Select **Teensy 4.0** and upload.
+5. Open the Serial Monitor at 9600 baud to see the readings.
 
-## Ημερήσιος Στόχος & Αναφορά
+## Settings
 
-- Ο στόχος (π.χ. 15 ώρες πίεσης) μπορεί να αλλάξει μέσω Bluetooth.
-- Καταγράφεται συνολικός χρόνος όπου **όλοι οι αισθητήρες έχουν πίεση > 3N**.
-- Κάθε μέρα (στις `cutoffHour:cutoffMinute`) ελέγχεται ο στόχος.
+| Variable | Default | Meaning |
+|---|---|---|
+| `goalHours`, `goalMinutes` | 15 h 0 min | Daily wear goal |
+| `cutoffHour`, `cutoffMinute` | 00:00 | Time of the daily report |
+| `deviationHours` | 0.016667 (1 min) | How close to the goal counts as "almost" |
+| `READ_INTERVAL` | 1000 ms | Minimum time between readings |
 
-### ➤ Κριτήρια αξιολόγησης:
-| Κατάσταση   | Περιγραφή                         |
-|-------------|-----------------------------------|
-| ✅ Επιτυχία | Πίεση ≥ στόχο                     |
-| ⚠️ Σχεδόν   | Πίεση ≥ 90% του στόχου            |
-| ❌ Αποτυχία | Πίεση < 90% του στόχου            |
+## Bluetooth commands
 
----
+| Command | Example | Reply |
+|---|---|---|
+| Set the clock (24-hour, or 12-hour with AM/PM) | `SETTIME:2025-08-04 14:30:00` | `RTC updated from Bluetooth!` |
+| Set the daily goal | `SETGOAL:15:00` | `Goal updated: 15h 0m` |
 
-## Επικοινωνία μέσω Bluetooth
-
-### ➤ Εντολές από τη συσκευή:
-- **Ορισμός ώρας RTC:**
-```text
-SETTIME:2025-08-04 14:30:00
-```
-- **Ορισμός στόχου χρήσης:**
-```text
-SETGOAL:15:00
-```
-
-### ➤ Απαντήσεις:
-```text
-RTC updated from Bluetooth!
-Goal updated: 15h 0m
-```
-
----
-
-## Επεξήγηση βασικών συναρτήσεων
-
-### `float readSmoothedFSR(int pin, int samples = 10, int delayMs = 5)`
-Διαβάζει πολλαπλές αναλογικές τιμές από FSR και επιστρέφει τον μέσο όρο, μειώνοντας θόρυβο.
-
----
-
-## Βιβλιοθήκες που χρησιμοποιούνται
+## Calculations
 
 ```cpp
-#include <SD.h>       // SPI επικοινωνία με SD
-#include <SPI.h>
-#include <Wire.h>     // I2C επικοινωνία για RTC
-#include <RTClib.h>   // Διαχείριση DS3231
+voltage  = raw * (3.3 / 4095.0);
+force    = pow(voltage / 3.3, 2.5) * 100.0;   // N, 0 below 0.1 V
+pressure = (force / 0.000127) / 1000.0;       // kPa, sensor area in m²
 ```
 
----
+## Log format
 
-## Ρυθμίσεις στο πρόγραμμα
-
-```cpp
-const int chipSelect = BUILTIN_SDCARD;
-const int fsrPin1 = A9, fsrPin2 = A8, fsrPin3 = A7;
-const float FSR_AREA = 0.000127; // m²
-const float PRESSURE_THRESHOLD = 3.0; // N
-const int READ_INTERVAL = 1000; // ms
-
-// Καθημερινός στόχος (default 15 ώρες)
-int goalHours = 15;
-int goalMinutes = 0;
-
-// Ώρα που γίνεται η ημερήσια αναφορά (default 00:00)
-int cutoffHour = 0;
-int cutoffMinute = 0;
-```
-
----
-
-## Παράδειγμα Εξόδου Bluetooth (Debug)
+Readings are appended to `data4.txt`. Illustrative entry:
 
 ```text
-[12:00:01] Force1: 4.23N  P1: 33.3kPa  V1: 1.5V
-           Force2: 3.98N  P2: 31.3kPa  V2: 1.4V
-           Force3: 5.10N  P3: 40.1kPa  V3: 1.7V
+2025-08-04 12:00:01
 
-Pressure detected on all sensors.
-Total pressure time: 5h 20m
+Force1(N): 5.1  Force2(N): 4.4  Force3(N): 6.4
+Pressure1(kPa): 39.8  Pressure2(kPa): 35.0  Pressure3(kPa): 50.5
 ```
----
 
-## Συντάκτης
+## Live plots in MATLAB
 
-**[Δήμητρα Πράπα]**  
+| Script | What it plots | Baud |
+|---|---|---|
+| `plot_live_forces.m` | Force from the three sensors, from the firmware in this repository | 9600 |
+| `plot_temperature_pressure_battery.m` | Temperature, FSR voltage, power and battery voltage. Needs firmware that sends those values, which is not included here | 115200 |
+
+Set the serial port (`COM6` in the scripts) to match your computer.
+
+## Limitations
+
+- The force curve is an approximation of the sensor response, so values are estimates unless each sensor is calibrated.
+- The current day's wear time is held in memory and is lost if power is cut before the daily report.

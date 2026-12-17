@@ -44,7 +44,7 @@ If the SD card is removed, the firmware reports an error and retries until loggi
 ```text
 firmware/scoliosis_brace_monitor/   Teensy firmware
 matlab/                             Scripts that plot sensor data live
-app/                                Description of the Android app
+app/                                Blocks code of the Android app (MIT App Inventor)
 ```
 
 ## Getting started
